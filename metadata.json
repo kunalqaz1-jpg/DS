@@ -1,0 +1,6 @@
+{
+  "name": "ML Study Studio",
+  "description": "Comprehensive 22-session Supervised Machine Learning curriculum study notes with runnable Python labs, comparison tables, interactive visualizers, and direct Google Docs export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
