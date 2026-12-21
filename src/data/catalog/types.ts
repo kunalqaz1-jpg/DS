@@ -11,6 +11,19 @@ export interface CatalogCodeSnippet {
   code: string;
 }
 
+export interface StudyTopicNote {
+  topic: string;
+  explanation: string;
+  syntax?: string;
+}
+
+export interface SessionStudyNotes {
+  overview: string;
+  topicNotes: StudyTopicNote[];
+  keyTakeaways: string[];
+  commonMistake: string;
+}
+
 export interface CatalogSession {
   /** Stable unique ID across the whole program catalog */
   id: string;

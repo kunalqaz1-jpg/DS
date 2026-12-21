@@ -9,7 +9,11 @@ import {
   Copy,
   Lightbulb,
 } from 'lucide-react';
-import { CatalogSession, CurriculumModule } from '../data/catalog';
+import {
+  CatalogSession,
+  CurriculumModule,
+  getSessionStudyNotes,
+} from '../data/catalog';
 import { copyPlainText } from '../lib/formatters';
 
 interface CatalogSessionViewProps {
@@ -34,6 +38,7 @@ function buildMarkdownSnippet(
   module: CurriculumModule,
   session: CatalogSession
 ): string {
+  const notes = getSessionStudyNotes(session.id);
   const lines: string[] = [
     `# ${module.name}`,
     `## ${session.title}`,
@@ -49,10 +54,25 @@ function buildMarkdownSnippet(
     lines.push(`- Portal anomaly note: ${session.anomalyNote}`);
   }
 
-  lines.push('', '### Topics Covered', ...session.topics.map((t) => `- ${t}`));
+  if (notes) {
+    lines.push('', '### 1. Study Notes', '', notes.overview, '');
+    for (const item of notes.topicNotes) {
+      lines.push(`#### ${item.topic}`, item.explanation);
+      if (item.syntax) {
+        lines.push('```text', item.syntax, '```');
+      }
+      lines.push('');
+    }
+    if (notes.keyTakeaways.length > 0) {
+      lines.push('### Key Takeaways', ...notes.keyTakeaways.map((k) => `- ${k}`), '');
+    }
+  } else {
+    lines.push('', '### Topics Covered', ...session.topics.map((t) => `- ${t}`));
+  }
+
   lines.push(
     '',
-    `### ${session.snippet.title}`,
+    `### Practical Code: ${session.snippet.title}`,
     session.snippet.description,
     '```' + session.snippet.language,
     session.snippet.code,
@@ -62,8 +82,16 @@ function buildMarkdownSnippet(
     session.interviewTip
   );
 
+  if (notes?.commonMistake) {
+    lines.push('', '### Common Mistake', notes.commonMistake);
+  }
+
   if (session.todoVerify && session.todoVerify.length > 0) {
-    lines.push('', '### TODO_VERIFY (Re-capture Required)', ...session.todoVerify.map((i) => `- ${i}`));
+    lines.push(
+      '',
+      '### TODO_VERIFY (Re-capture Required)',
+      ...session.todoVerify.map((i) => `- ${i}`)
+    );
   }
 
   return lines.join('\n');
@@ -79,6 +107,7 @@ export function CatalogSessionView({
   onBackToOverview,
 }: CatalogSessionViewProps) {
   const [copiedState, setCopiedState] = useState<'none' | 'code' | 'md'>('none');
+  const notes = getSessionStudyNotes(session.id);
 
   const flashCopied = (kind: 'code' | 'md') => {
     setCopiedState(kind);
@@ -119,7 +148,9 @@ export function CatalogSessionView({
         <span aria-hidden="true">&middot;</span>
         <span
           className={
-            session.portalStatus === 'completed' ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'
+            session.portalStatus === 'completed'
+              ? 'text-emerald-700 font-medium'
+              : 'text-amber-700 font-medium'
           }
         >
           Portal: {session.portalStatus === 'completed' ? 'Completed' : 'Pending'}
@@ -159,7 +190,7 @@ export function CatalogSessionView({
           ) : (
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />
           )}
-          {copiedState === 'md' ? 'Markdown Copied' : 'Copy Markdown'}
+          {copiedState === 'md' ? 'Notes Copied (MD)' : 'Copy Notes (Markdown)'}
         </button>
       </div>
 
@@ -188,23 +219,66 @@ export function CatalogSessionView({
         </div>
       )}
 
-      {/* Section 1: Extracted Topics */}
+      {/* Section 1: Detailed Study Notes (Explaining Every Topic) */}
       <section className="mb-10">
-        <h2 className="font-display text-xl font-semibold text-slate-900 mb-4">
-          1. Topics Covered
+        <h2 className="font-display text-xl font-semibold text-slate-900 mb-3">
+          1. Study Notes &amp; Core Concepts
         </h2>
-        <ul className="space-y-2.5 pl-5 list-disc text-[15px] leading-relaxed text-slate-700 max-w-[68ch]">
-          {session.topics.map((topic, idx) => (
-            <li key={idx}>{topic}</li>
-          ))}
-        </ul>
+
+        {notes ? (
+          <div className="space-y-6">
+            <p className="text-[15.5px] leading-relaxed text-slate-700 max-w-[68ch]">
+              {notes.overview}
+            </p>
+
+            <div className="space-y-5">
+              {notes.topicNotes.map((item) => (
+                <div
+                  key={item.topic}
+                  className="rounded-lg border border-slate-200 bg-white p-5 space-y-2"
+                >
+                  <h3 className="text-[15px] font-semibold text-slate-900">
+                    {item.topic}
+                  </h3>
+                  <p className="text-[14.5px] leading-relaxed text-slate-700">
+                    {item.explanation}
+                  </p>
+                  {item.syntax && (
+                    <pre className="mt-2 font-mono text-xs text-[#0B57D0] bg-[#F1F5F9] rounded px-3 py-2 overflow-x-auto">
+                      <code>{item.syntax}</code>
+                    </pre>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {notes.keyTakeaways.length > 0 && (
+              <div className="pt-2">
+                <h3 className="text-sm font-semibold text-slate-900 mb-2">
+                  Key Takeaways for Quick Revision
+                </h3>
+                <ul className="space-y-1.5 pl-5 list-disc text-[14.5px] leading-relaxed text-slate-700 max-w-[68ch]">
+                  {notes.keyTakeaways.map((point, idx) => (
+                    <li key={idx}>{point}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <ul className="space-y-2.5 pl-5 list-disc text-[15px] leading-relaxed text-slate-700 max-w-[68ch]">
+            {session.topics.map((topic, idx) => (
+              <li key={idx}>{topic}</li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      {/* Section 2: Practical Snippet */}
+      {/* Section 2: Practical Code / SQL / CLI Example */}
       <section className="mb-10 pt-8 border-t border-slate-200">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
           <h2 className="font-display text-xl font-semibold text-slate-900">
-            2. Practical Snippet
+            2. Practical Example
           </h2>
           <span className="text-xs text-slate-500">
             {LANGUAGE_LABELS[session.snippet.language]}
@@ -241,14 +315,25 @@ export function CatalogSessionView({
         </div>
       </section>
 
-      {/* Section 3: Interview Tip */}
+      {/* Section 3: Interview Tip & Common Mistake */}
       <section className="mb-10 pt-8 border-t border-slate-200">
         <h2 className="font-display text-xl font-semibold text-slate-900 mb-4">
-          3. Interview Tip
+          3. Interview Tip &amp; Common Mistake
         </h2>
         <div className="rounded-lg border border-blue-200 bg-[#F0F6FF] p-5 flex items-start gap-3">
           <Lightbulb className="w-5 h-5 text-[#0B57D0] shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-sm leading-relaxed text-slate-800">{session.interviewTip}</p>
+          <div className="space-y-2.5 text-sm leading-relaxed text-slate-800">
+            <p>
+              <strong className="font-semibold text-slate-900">Interview Tip:</strong>{' '}
+              {session.interviewTip}
+            </p>
+            {notes?.commonMistake && (
+              <p className="pt-2.5 border-t border-blue-200/80">
+                <strong className="font-semibold text-red-800">Common Mistake:</strong>{' '}
+                {notes.commonMistake}
+              </p>
+            )}
+          </div>
         </div>
       </section>
 

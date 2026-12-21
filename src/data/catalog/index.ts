@@ -9,8 +9,11 @@ import {
   TRACK_GROUP_META,
 } from './types';
 
+import { getSessionStudyNotes } from './notes';
+
 export * from './types';
 export * from './cheatSheets';
+export * from './notes';
 export { TRACK_GROUP_META };
 
 export const ALL_MODULES: CurriculumModule[] = [
@@ -92,13 +95,24 @@ export function searchCatalogSessions(
   const results: { module: CurriculumModule; session: CatalogSession }[] = [];
   for (const mod of pool) {
     for (const session of mod.sessions) {
+      const notes = q ? getSessionStudyNotes(session.id) : undefined;
       if (
         !q ||
         session.title.toLowerCase().includes(q) ||
         session.shortTitle.toLowerCase().includes(q) ||
         session.topics.some((t) => t.toLowerCase().includes(q)) ||
         session.snippet.code.toLowerCase().includes(q) ||
-        mod.name.toLowerCase().includes(q)
+        mod.name.toLowerCase().includes(q) ||
+        (notes &&
+          (notes.overview.toLowerCase().includes(q) ||
+            notes.topicNotes.some(
+              (tn) =>
+                tn.topic.toLowerCase().includes(q) ||
+                tn.explanation.toLowerCase().includes(q) ||
+                (tn.syntax && tn.syntax.toLowerCase().includes(q))
+            ) ||
+            notes.keyTakeaways.some((k) => k.toLowerCase().includes(q)) ||
+            notes.commonMistake.toLowerCase().includes(q)))
       ) {
         results.push({ module: mod, session });
       }
