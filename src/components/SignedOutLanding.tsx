@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, FileText, Code2, Table2 } from 'lucide-react';
+import { BookOpen, FileText, Code2, Table2, ExternalLink } from 'lucide-react';
 
 interface SignedOutLandingProps {
   onSignIn: () => void;
@@ -15,15 +15,17 @@ export function SignedOutLanding({
   notice,
 }: SignedOutLandingProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const isEmbedded =
+    typeof window !== 'undefined' && window.self !== window.top;
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-[#0F172A] flex flex-col">
       <header className="w-full max-w-[1200px] mx-auto px-6 md:px-10 h-16 flex items-center justify-between border-b border-slate-200">
         <span className="font-display text-lg font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-          ML Study Studio
+          Data Science Studio
         </span>
         <span className="text-xs text-slate-500 whitespace-nowrap shrink-0">
-          22-Session Supervised ML Curriculum
+          21 Modules &middot; 246 Sessions
         </span>
       </header>
 
@@ -34,17 +36,17 @@ export function SignedOutLanding({
             <p className="text-xs font-medium text-[#0B57D0] tracking-wide mb-4">
               TOPS Technologies Data Science Program &middot; Google Docs Workspace
             </p>
-            <h1 className="font-display text-4xl md:text-5xl font-semibold leading-[1.12] tracking-tight text-slate-900 mb-5">
-              Supervised Machine Learning notes, ready for Google Docs.
+            <h1 className="font-display text-4xl md:text-5xl font-semibold leading-[1.12] tracking-tight text-slate-900 mb-5 text-balance">
+              Complete Data Science notes, ready for Google Docs.
             </h1>
             <p className="text-base leading-relaxed text-slate-600 max-w-[58ch] mb-8">
-              Connect your Google account to browse the full 22-session curriculum, explore
-              interactive bias–variance and threshold labs, and export cleanly formatted
-              notes—with native headings, comparison tables, plain-notation formulas, and
-              runnable Python code—directly into Google Docs.
+              Connect your Google account to browse all 21 TOPS Technologies Data Science
+              modules—from Python, SQL, and Stats through ML, Deep Learning, Gen AI, RAG,
+              Agentic AI, and DSA—plus quick-revision cheat sheets for every module,
+              interactive labs, and direct Google Docs export.
             </p>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
               <button
                 type="button"
                 onClick={onSignIn}
@@ -88,6 +90,21 @@ export function SignedOutLanding({
               </p>
             </div>
 
+            {isEmbedded && (
+              <p className="text-xs text-slate-600 mb-6 flex flex-wrap items-center gap-1.5">
+                <span>If Google sign-in does not advance inside the preview pane,</span>
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0B57D0] hover:underline"
+                >
+                  open in a new tab
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </p>
+            )}
+
             {notice && (
               <div
                 role="alert"
@@ -100,18 +117,18 @@ export function SignedOutLanding({
             <div className="pt-8 mt-2 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-6">
               <div>
                 <BookOpen className="w-4 h-4 text-slate-500 mb-2" aria-hidden="true" />
-                <p className="text-sm font-semibold text-slate-900 tabular-nums">22 Sessions</p>
-                <p className="text-xs text-slate-500">Full syllabus</p>
+                <p className="text-sm font-semibold text-slate-900 tabular-nums">21 Modules</p>
+                <p className="text-xs text-slate-500">246 total sessions</p>
               </div>
               <div>
                 <Code2 className="w-4 h-4 text-slate-500 mb-2" aria-hidden="true" />
-                <p className="text-sm font-semibold text-slate-900">Python Labs</p>
-                <p className="text-xs text-slate-500">Runnable code</p>
+                <p className="text-sm font-semibold text-slate-900">Code &amp; SQL</p>
+                <p className="text-xs text-slate-500">Snippets &amp; labs</p>
               </div>
               <div>
                 <Table2 className="w-4 h-4 text-slate-500 mb-2" aria-hidden="true" />
-                <p className="text-sm font-semibold text-slate-900">Cheat Sheet</p>
-                <p className="text-xs text-slate-500">15 algorithms</p>
+                <p className="text-sm font-semibold text-slate-900">Cheat Sheets</p>
+                <p className="text-xs text-slate-500">All 21 modules</p>
               </div>
               <div>
                 <FileText className="w-4 h-4 text-slate-500 mb-2" aria-hidden="true" />
@@ -136,10 +153,10 @@ export function SignedOutLanding({
                 <div className="w-full h-full min-h-[280px] bg-gradient-to-br from-slate-100 via-white to-blue-50 flex flex-col items-center justify-center p-10 text-center">
                   <BookOpen className="w-10 h-10 text-[#0B57D0] mb-3" aria-hidden="true" />
                   <p className="font-display text-xl text-slate-900">
-                    Supervised Machine Learning
+                    Data Science Studio
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    Sessions 1–22 &middot; Master Cheat Sheet
+                    21 Modules &middot; All-Module Cheat Sheets
                   </p>
                 </div>
               )}

@@ -23,7 +23,7 @@ export function TopBar({ activeView, onNavigate, onOpenExport }: TopBarProps) {
           onClick={() => onNavigate('overview')}
           className="font-display text-lg font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B57D0] rounded-sm"
         >
-          ML Study Studio
+          Data Science Studio
         </button>
 
         {/* Zone 2: 4 concise single-line nav links */}

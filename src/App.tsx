@@ -37,12 +37,22 @@ import { SignedOutLanding } from './components/SignedOutLanding';
 import { AppView, TopBar } from './components/TopBar';
 import { OverviewView } from './components/OverviewView';
 import { SessionReader } from './components/SessionReader';
+import { CatalogSessionView } from './components/CatalogSessionView';
 import { CheatSheetView } from './components/CheatSheetView';
 import { MyDocsPanel } from './components/MyDocsPanel';
 import { ExportModal } from './components/ExportModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import {
+  ALL_MODULES,
+  EXTENDED_MODULES,
+  PROGRAM_GROUP_ORDER,
+  TRACK_GROUP_META,
+  getModuleById,
+  searchCatalogSessions,
+} from './data/catalog';
 
 const STORAGE_KEY = 'ml_study_completed_sessions_v1';
+const CATALOG_STORAGE_KEY = 'ml_study_catalog_completed_v1';
 
 interface ToastState {
   message: string;
@@ -61,6 +71,9 @@ export default function App() {
 
   // Navigation & study state
   const [activeView, setActiveView] = useState<AppView>('overview');
+  const [activeCatalogModuleId, setActiveCatalogModuleId] = useState<string>('supervised-ml');
+  const [selectedCatalogSessionId, setSelectedCatalogSessionId] = useState<string | null>(null);
+  const [cheatSheetModuleId, setCheatSheetModuleId] = useState<string>('all');
   const [selectedSessionNum, setSelectedSessionNum] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState('');
   const [moduleFilter, setModuleFilter] = useState<ModuleId | 'all'>('all');
@@ -68,6 +81,14 @@ export default function App() {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       return saved ? (JSON.parse(saved) as number[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [catalogCompletedIds, setCatalogCompletedIds] = useState<string[]>(() => {
+    try {
+      const saved = window.localStorage.getItem(CATALOG_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as string[]) : [];
     } catch {
       return [];
     }
@@ -154,10 +175,30 @@ export default function App() {
       setNeedsAuth(false);
       setDocsNeedsReauth(false);
       await fetchDocs(result.accessToken);
-    } catch {
-      setAuthNotice(
-        'Sign-in was cancelled or blocked. Please allow pop-ups and try again.'
-      );
+    } catch (err: unknown) {
+      const authErr = err as { code?: string; message?: string };
+      const code = authErr?.code ?? '';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthNotice(
+          `This preview domain (${window.location.hostname}) is not authorized in Firebase Authentication yet. Add it under Authentication → Settings → Authorized domains, or open the published app URL.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthNotice(
+          'Your browser blocked the Google sign-in pop-up. Allow pop-ups for this site or open the app in a standalone browser tab.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthNotice(
+          'The Google sign-in window closed before finishing. Inside the AI Studio preview frame, pop-ups can be blocked—try opening the app in a separate browser tab.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthNotice(
+          'Google sign-in is not enabled in this Firebase project yet. Enable the Google provider under Authentication → Sign-in method.'
+        );
+      } else {
+        setAuthNotice(
+          `Could not complete Google sign-in${code ? ` (${code})` : ''}. If you are viewing inside the AI Studio preview frame, try opening the app in a separate browser tab.`
+        );
+      }
     } finally {
       setIsLoggingIn(false);
     }
@@ -179,6 +220,20 @@ export default function App() {
         : [...prev, num].sort((a, b) => a - b);
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const handleToggleCatalogComplete = (sessionId: string) => {
+    setCatalogCompletedIds((prev) => {
+      const next = prev.includes(sessionId)
+        ? prev.filter((id) => id !== sessionId)
+        : [...prev, sessionId];
+      try {
+        window.localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // Ignore storage quota errors
       }
@@ -313,9 +368,53 @@ export default function App() {
     });
   }, [searchQuery, moduleFilter]);
 
+  const activeCatalogModule = useMemo(
+    () => getModuleById(activeCatalogModuleId) ?? EXTENDED_MODULES[0],
+    [activeCatalogModuleId]
+  );
+
+  const isViewingDeepModule = activeCatalogModuleId === 'supervised-ml';
+
+  const activeCatalogSessions = useMemo(() => {
+    if (isViewingDeepModule) return [];
+    const results = searchCatalogSessions(searchQuery, activeCatalogModule.id);
+    return results.map((r) => r.session);
+  }, [isViewingDeepModule, searchQuery, activeCatalogModule.id]);
+
+  const activeCatalogSession = useMemo(() => {
+    if (isViewingDeepModule) return null;
+    const pool = activeCatalogModule.sessions;
+    return pool.find((s) => s.id === selectedCatalogSessionId) ?? pool[0] ?? null;
+  }, [isViewingDeepModule, activeCatalogModule, selectedCatalogSessionId]);
+
+  const activeCatalogIndex = useMemo(() => {
+    if (!activeCatalogSession) return -1;
+    return activeCatalogModule.sessions.findIndex((s) => s.id === activeCatalogSession.id);
+  }, [activeCatalogModule, activeCatalogSession]);
+
   const openSession = (num: number) => {
+    setActiveCatalogModuleId('supervised-ml');
     setSelectedSessionNum(num);
     setActiveView('sessions');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCatalogModule = (moduleId: string, sessionId?: string) => {
+    if (moduleId === 'supervised-ml') {
+      openSession(1);
+      return;
+    }
+    const mod = getModuleById(moduleId);
+    setActiveCatalogModuleId(moduleId);
+    setSelectedCatalogSessionId(sessionId ?? mod?.sessions[0]?.id ?? null);
+    setSearchQuery('');
+    setActiveView('sessions');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCheatSheet = (moduleId: string = 'all') => {
+    setCheatSheetModuleId(moduleId);
+    setActiveView('cheatsheet');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -350,6 +449,9 @@ export default function App() {
       <TopBar
         activeView={activeView}
         onNavigate={(view) => {
+          if (view === 'cheatsheet') {
+            setCheatSheetModuleId('all');
+          }
           setActiveView(view);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
@@ -360,9 +462,11 @@ export default function App() {
         {activeView === 'overview' && (
           <OverviewView
             completedSessions={completedSessions}
+            catalogCompletedIds={catalogCompletedIds}
             onSelectSession={openSession}
+            onSelectCatalogModule={openCatalogModule}
             onOpenExportBatch={openExportBatch}
-            onOpenCheatSheet={() => setActiveView('cheatsheet')}
+            onOpenCheatSheet={openCheatSheet}
           />
         )}
 
@@ -371,6 +475,25 @@ export default function App() {
             {/* Sticky Left Table of Contents Sidebar */}
             <aside className="no-print lg:col-span-3 lg:sticky lg:top-24 rounded-lg border border-slate-200 bg-white overflow-hidden">
               <div className="p-4 border-b border-slate-200 space-y-3">
+                <label className="block">
+                  <span className="sr-only">Select program module</span>
+                  <select
+                    value={activeCatalogModuleId}
+                    onChange={(e) => openCatalogModule(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:outline-none focus:border-[#0B57D0]"
+                  >
+                    {PROGRAM_GROUP_ORDER.map((groupId) => (
+                      <optgroup key={groupId} label={TRACK_GROUP_META[groupId].label}>
+                        {ALL_MODULES.filter((m) => m.group === groupId).map((mod) => (
+                          <option key={mod.id} value={mod.id}>
+                            {String(mod.programOrder).padStart(2, '0')}. {mod.shortName} ({mod.portalTotalCount})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+
                 <div className="relative">
                   <Search
                     className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -380,42 +503,87 @@ export default function App() {
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search 22 sessions..."
+                    placeholder={
+                      isViewingDeepModule
+                        ? 'Search 22 sessions...'
+                        : `Search ${activeCatalogModule.sessions.length} sessions...`
+                    }
                     className="w-full rounded-md border border-slate-200 bg-[#F8FAFC] pl-9 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0B57D0] focus:bg-white"
                   />
                 </div>
 
-                <label className="block">
-                  <span className="sr-only">Filter by module</span>
-                  <select
-                    value={moduleFilter}
-                    onChange={(e) => setModuleFilter(e.target.value as ModuleId | 'all')}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#0B57D0]"
-                  >
-                    <option value="all">All 5 Modules (22 Sessions)</option>
-                    {(Object.keys(MODULE_META) as ModuleId[]).map((id) => (
-                      <option key={id} value={id}>
-                        {MODULE_META[id].label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {isViewingDeepModule && (
+                  <label className="block">
+                    <span className="sr-only">Filter by module</span>
+                    <select
+                      value={moduleFilter}
+                      onChange={(e) => setModuleFilter(e.target.value as ModuleId | 'all')}
+                      className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-[#0B57D0]"
+                    >
+                      <option value="all">All 5 Modules (22 Sessions)</option>
+                      {(Object.keys(MODULE_META) as ModuleId[]).map((id) => (
+                        <option key={id} value={id}>
+                          {MODULE_META[id].label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
 
-              <div className="subtle-scroll max-h-[60vh] lg:max-h-[calc(100vh-230px)] overflow-y-auto divide-y divide-slate-100">
-                {filteredSessions.length === 0 ? (
+              <div className="subtle-scroll max-h-[60vh] lg:max-h-[calc(100vh-260px)] overflow-y-auto divide-y divide-slate-100">
+                {isViewingDeepModule ? (
+                  filteredSessions.length === 0 ? (
+                    <p className="p-4 text-xs text-slate-500 text-center">
+                      No matching sessions found.
+                    </p>
+                  ) : (
+                    filteredSessions.map((s) => {
+                      const active = s.number === activeSession.number;
+                      const done = completedSessions.includes(s.number);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => openSession(s.number)}
+                          className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#F0F6FF] text-[#0B57D0] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="font-mono text-[11px] opacity-60 shrink-0 tabular-nums">
+                              {String(s.number).padStart(2, '0')}
+                            </span>
+                            <span className="text-xs truncate">{s.shortTitle}</span>
+                          </div>
+                          {done && (
+                            <CheckCircle2
+                              className="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                              aria-label="Completed"
+                            />
+                          )}
+                        </button>
+                      );
+                    })
+                  )
+                ) : activeCatalogSessions.length === 0 ? (
                   <p className="p-4 text-xs text-slate-500 text-center">
                     No matching sessions found.
                   </p>
                 ) : (
-                  filteredSessions.map((s) => {
-                    const active = s.number === activeSession.number;
-                    const done = completedSessions.includes(s.number);
+                  activeCatalogSessions.map((s) => {
+                    const active = activeCatalogSession?.id === s.id;
+                    const done = catalogCompletedIds.includes(s.id);
                     return (
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => openSession(s.number)}
+                        onClick={() => {
+                          setSelectedCatalogSessionId(s.id);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
                         className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#F0F6FF] text-[#0B57D0] font-semibold'
@@ -424,7 +592,7 @@ export default function App() {
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="font-mono text-[11px] opacity-60 shrink-0 tabular-nums">
-                            {String(s.number).padStart(2, '0')}
+                            {String(s.order).padStart(2, '0')}
                           </span>
                           <span className="text-xs truncate">{s.shortTitle}</span>
                         </div>
@@ -443,29 +611,67 @@ export default function App() {
 
             {/* Right Main Reading Column */}
             <div className="lg:col-span-9 min-w-0">
-              <SessionReader
-                session={activeSession}
-                isCompleted={completedSessions.includes(activeSession.number)}
-                onToggleComplete={handleToggleComplete}
-                onPrev={
-                  activeSession.number > 1
-                    ? () => openSession(activeSession.number - 1)
-                    : null
-                }
-                onNext={
-                  activeSession.number < ALL_SESSIONS.length
-                    ? () => openSession(activeSession.number + 1)
-                    : null
-                }
-                onExportSession={handleExportSingleSession}
-                isExporting={isExporting}
-              />
+              {isViewingDeepModule ? (
+                <SessionReader
+                  session={activeSession}
+                  isCompleted={completedSessions.includes(activeSession.number)}
+                  onToggleComplete={handleToggleComplete}
+                  onPrev={
+                    activeSession.number > 1
+                      ? () => openSession(activeSession.number - 1)
+                      : null
+                  }
+                  onNext={
+                    activeSession.number < ALL_SESSIONS.length
+                      ? () => openSession(activeSession.number + 1)
+                      : null
+                  }
+                  onExportSession={handleExportSingleSession}
+                  isExporting={isExporting}
+                />
+              ) : (
+                activeCatalogSession && (
+                  <CatalogSessionView
+                    module={activeCatalogModule}
+                    session={activeCatalogSession}
+                    isCompleted={catalogCompletedIds.includes(activeCatalogSession.id)}
+                    onToggleComplete={handleToggleCatalogComplete}
+                    onPrev={
+                      activeCatalogIndex > 0
+                        ? () => {
+                            const prev = activeCatalogModule.sessions[activeCatalogIndex - 1];
+                            setSelectedCatalogSessionId(prev.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }
+                        : null
+                    }
+                    onNext={
+                      activeCatalogIndex < activeCatalogModule.sessions.length - 1
+                        ? () => {
+                            const next = activeCatalogModule.sessions[activeCatalogIndex + 1];
+                            setSelectedCatalogSessionId(next.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }
+                        : null
+                    }
+                    onBackToOverview={() => {
+                      setActiveView('overview');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
+                )
+              )}
             </div>
           </div>
         )}
 
         {activeView === 'cheatsheet' && (
-          <CheatSheetView onExportCheatSheet={() => openExportBatch('cheatsheet')} />
+          <CheatSheetView
+            key={cheatSheetModuleId}
+            initialModuleId={cheatSheetModuleId}
+            onExportCheatSheet={() => openExportBatch('cheatsheet')}
+            onOpenModule={(modId) => openCatalogModule(modId)}
+          />
         )}
 
         {activeView === 'docs' && (
